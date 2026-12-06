@@ -1,0 +1,82 @@
+{
+  "product-sense": [
+    "Design a product to help people cook more at home.",
+    "Design a product for elderly people who live alone.",
+    "How would you improve Google Maps?",
+    "Design a product for first-time job seekers.",
+    "How would you improve the experience of finding a doctor in a new city?",
+    "Design a museum experience for teenagers.",
+    "What's your favourite product, and how would you improve it?",
+    "Design a product to help small shop owners sell online."
+  ],
+  "discovery": [
+    "Your sales team keeps asking for an \"export to Excel\" feature. What do you do?",
+    "We launched a feature three months ago and only 3% of users have tried it. How would you find out why?",
+    "Only 30% of sign-ups finish onboarding for our budgeting app. How would you find out why and fix it?",
+    "How would you validate a meal subscription idea for a food delivery app before building it?",
+    "Your goal is to increase 30-day retention for a meditation app, and the team has 20 ideas. How do you decide what to work on?",
+    "How would you research the needs of small business owners for a new accounting product?",
+    "Users sign up for our fitness app but never log a workout. How would you investigate?",
+    "What would an MVP look like for a peer-to-peer tool rental marketplace?"
+  ],
+  "analytics": [
+    "Instagram Stories daily views dropped 8% week-over-week. How would you figure out why?",
+    "What should the north star metric be for Instagram Reels?",
+    "Uber's completed trips in one city dropped 15% yesterday. Walk me through your investigation.",
+    "A new checkout page raised conversion but lowered average order value. Would you ship it?",
+    "Estimate the number of food delivery orders placed in Mumbai on a typical day.",
+    "How would you measure the success of Google Docs' commenting feature?",
+    "Our language-learning app's growth has stalled. How would you figure out where to focus?",
+    "How would you design an A/B test for a new recommendation algorithm on a video app?"
+  ],
+  "strategy": [
+    "Should Spotify enter the audiobook market?",
+    "Microsoft launches a free Notion-like tool bundled into Microsoft 365. How should Notion respond?",
+    "We're considering accounting software for freelancers in India. How big is the market?",
+    "Should our project management tool's new AI features be free or paid?",
+    "Should our e-commerce marketplace build its own payment processing?",
+    "Should Uber launch a grocery delivery service in a new country?",
+    "A well-funded startup launches a cheaper version of our product. What do you do?",
+    "How would you monetise a free, popular fitness tracking app?"
+  ],
+  "execution": [
+    "Your goal is to improve 30-day retention for a fitness app. You have five ideas and room for two. How do you prioritise?",
+    "We're launching a redesigned checkout tomorrow and QA found a coupon bug affecting 3% of users. What do you do?",
+    "Engineering estimates your top feature at six months, but leadership expects it this quarter. What do you do?",
+    "You're the new PM for a B2B invoicing product. How would you build the roadmap for the next two quarters?",
+    "How would you plan the launch of an AI writing assistant inside a note-taking app?",
+    "A major customer wants a custom feature that would delay your roadmap by a month. Do you build it?",
+    "Should we launch a feature that improves engagement but increases page load time by 300ms?",
+    "Write the key sections of a PRD for adding scheduled send to an email app."
+  ],
+  "behavioral": [
+    "Tell me about a time you disagreed with an engineer or designer about what to build.",
+    "Tell me about a time you failed.",
+    "Tell me about a time you had to make a decision with incomplete information.",
+    "Tell me about a time you used data to change a decision.",
+    "Tell me about a time you influenced a decision without having authority.",
+    "Why do you want to be a product manager, and why at this level right now?",
+    "Tell me about the project you're most proud of.",
+    "Tell me about a time you received critical feedback. What did you do with it?"
+  ],
+  "ai-pm": [
+    "We're launching an AI assistant that answers customer questions from our help centre. How would you decide it's ready to launch?",
+    "Our support assistant gives generic answers and doesn't know our product. Should we fine-tune it?",
+    "We're building an AI assistant for HR policy questions. How would you handle hallucinations?",
+    "Our AI meeting-summary feature costs $0.40 per meeting. How would you reduce costs without hurting quality?",
+    "Our CEO wants to add AI to our expense management app. Where would you use it, and where wouldn't you?",
+    "Design an AI feature for a customer support software product.",
+    "We're building an AI tool that screens and ranks job applicants. What risks do you see, and how would you handle them?",
+    "Design the experience for an AI feature that drafts replies to customer emails for small business owners."
+  ],
+  "technical": [
+    "Explain what happens when a user taps \"Place Order\" in a food delivery app.",
+    "Our app is getting slow as users grow. How would you work with engineering to fix it?",
+    "Design a notification system for a social app.",
+    "Should we build real-time chat ourselves or use a third-party API?",
+    "How would you design an AI assistant that answers questions from company documents?",
+    "Engineering says a feature will take 3 months. How do you respond?",
+    "Explain an API to a non-technical stakeholder.",
+    "A critical service went down during a launch. Walk me through what you do."
+  ]
+}

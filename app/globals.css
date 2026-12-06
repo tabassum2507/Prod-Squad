@@ -1,0 +1,258 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --color-navy: #1b2440;
+  --color-navy-light: #2c3a63;
+  --color-gold: #d4a84b;
+  --color-gold-dark: #a9822f;
+  --color-cream: #f7f2e8;
+  --color-paper: #ffffff;
+  --color-butter: #fcefc3;
+  --color-header: #fbf8f2;
+  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-cream);
+}
+
+/* Cream page with a faint grid and a warm glow, matching tabassumkhanum.in */
+body {
+  color: var(--color-navy);
+  font-family: var(--font-sans);
+  background-color: var(--color-cream);
+  background-image:
+    radial-gradient(ellipse 60% 45% at 8% 0%, rgb(212 168 75 / 0.16), transparent 70%),
+    linear-gradient(rgb(27 36 64 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(27 36 64 / 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+}
+
+@layer components {
+  /* Buttons: rectangular, navy with a gold border (primary) or outlined navy (secondary). */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-width: 2px;
+    border-style: solid;
+    border-radius: 0.5rem;
+    padding: 0.6rem 1.25rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    transition: background-color 150ms, color 150ms, border-color 150ms, transform 150ms, box-shadow 150ms;
+  }
+  .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .btn-primary {
+    background: var(--color-navy);
+    border-color: var(--color-gold);
+    color: #fff;
+    box-shadow: 0 2px 0 rgb(27 36 64 / 0.15);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-navy-light);
+  }
+  .btn-secondary {
+    background: #fff;
+    border-color: var(--color-navy);
+    color: var(--color-navy);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--color-cream);
+  }
+  .btn-gold {
+    background: var(--color-gold);
+    border-color: var(--color-gold);
+    color: var(--color-navy);
+  }
+  .btn-gold:hover:not(:disabled) {
+    background: #c99a3c;
+    border-color: #c99a3c;
+  }
+  .btn-sm {
+    padding: 0.45rem 0.95rem;
+    font-size: 0.875rem;
+  }
+  .btn-lg {
+    padding: 0.8rem 1.6rem;
+    font-size: 1.05rem;
+  }
+
+  /* Bold, letter-spaced gold labels above headings and on cards. */
+  .eyebrow {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-gold-dark);
+  }
+
+  /* White cards with a hairline border, like the project cards. */
+  .card {
+    background: #fff;
+    border: 1px solid rgb(27 36 64 / 0.1);
+    border-radius: 0.9rem;
+    box-shadow: 0 1px 2px rgb(27 36 64 / 0.04), 0 4px 14px rgb(27 36 64 / 0.05);
+  }
+
+  /* Pale-yellow highlight strip used for key facts on cards. */
+  .highlight {
+    background: var(--color-butter);
+    border-radius: 0.375rem;
+    padding: 0.55rem 0.8rem;
+    font-weight: 600;
+    color: var(--color-navy);
+  }
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-gold) 45%, transparent);
+}
+
+.prose {
+  --tw-prose-body: #2b3350;
+  --tw-prose-headings: var(--color-navy);
+  --tw-prose-bold: var(--color-navy);
+  --tw-prose-bullets: var(--color-gold-dark);
+  --tw-prose-counters: var(--color-gold-dark);
+  --tw-prose-quote-borders: var(--color-gold);
+  --tw-prose-links: var(--color-navy);
+  --tw-prose-th-borders: #d9cfbb;
+  --tw-prose-td-borders: #e8dfcc;
+}
+
+/* Long-form lesson typography */
+/* Anchor targets clear the sticky header: 113px (two rows) below 1024px, 86px above. */
+.prose :is(h2, h3) {
+  scroll-margin-top: 8rem;
+}
+@media (min-width: 1024px) {
+  .prose :is(h2, h3) {
+    scroll-margin-top: 6.5rem;
+  }
+}
+.prose table {
+  display: block;
+  overflow-x: auto;
+  font-size: 0.92em;
+}
+.prose pre {
+  background: var(--color-navy);
+  color: var(--color-cream);
+  border-radius: 0.75rem;
+}
+.prose :where(code):not(:where(pre *)) {
+  background: color-mix(in oklab, var(--color-gold) 18%, transparent);
+  border-radius: 0.3rem;
+  padding: 0.1em 0.35em;
+  font-weight: 500;
+}
+.prose :where(code):not(:where(pre *))::before,
+.prose :where(code):not(:where(pre *))::after {
+  content: none;
+}
+.prose blockquote {
+  font-style: normal;
+  background: var(--color-paper);
+  border-radius: 0 0.75rem 0.75rem 0;
+  padding: 0.25em 1em;
+}
+mark {
+  background: color-mix(in oklab, var(--color-gold) 45%, transparent);
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.1em;
+}
+
+/* Mermaid diagrams in lessons */
+/* The figure is a fixed frame; only .diagram-scroll scrolls sideways, so the
+   Expand button and the scroll hint stay visible on small screens. */
+figure.diagram {
+  position: relative;
+  margin: 2rem 0;
+  padding: 2.4rem 1.25rem 1.25rem;
+  border: 1px solid color-mix(in oklab, var(--color-navy) 12%, transparent);
+  border-radius: 1rem;
+  background: var(--color-paper);
+  text-align: center;
+}
+figure.diagram .diagram-scroll {
+  overflow-x: auto;
+}
+figure.diagram pre.mermaid {
+  margin: 0;
+  background: transparent;
+  color: color-mix(in oklab, var(--color-navy) 55%, transparent);
+  font-size: 0.8rem;
+  text-align: left;
+  white-space: pre;
+}
+figure.diagram pre.mermaid[data-processed] {
+  text-align: center;
+  white-space: normal;
+}
+figure.diagram svg {
+  margin: 0 auto;
+  height: auto;
+}
+
+/* Glossary terms auto-linked inside lessons */
+.prose a.glossary-term {
+  font-weight: inherit;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--color-gold-dark);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.prose a.glossary-term:hover {
+  text-decoration-style: solid;
+}
+figure.diagram.diagram-wide .diagram-scroll {
+  text-align: left;
+}
+figure.diagram.diagram-wide::after {
+  content: "Scroll sideways to see the whole diagram →";
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  text-align: left;
+  color: color-mix(in oklab, var(--color-navy) 55%, transparent);
+}
+.diagram-expand {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  border: 2px solid color-mix(in oklab, var(--color-navy) 15%, transparent);
+  border-radius: 0.4rem;
+  background: var(--color-paper);
+  padding: 0.2rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-navy);
+}
+.diagram-expand:hover {
+  border-color: var(--color-gold);
+}
+.diagram-full svg {
+  max-width: none !important;
+  width: 100% !important;
+  height: auto;
+  display: block;
+}

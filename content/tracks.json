@@ -1,0 +1,47 @@
+[
+  {
+    "slug": "start-here",
+    "name": "Start Here",
+    "description": "How PM roles differ, how interviews work, and a 4-week plan to get ready."
+  },
+  {
+    "slug": "product-sense",
+    "name": "Product Sense",
+    "description": "Design and improvement questions, from goal to metrics, with worked cases."
+  },
+  {
+    "slug": "discovery",
+    "name": "Product Discovery",
+    "description": "Framing problems, researching users, and validating ideas before you build."
+  },
+  {
+    "slug": "analytics",
+    "name": "Analytics & Metrics",
+    "description": "North stars, funnels, metric drops, A/B tests, estimation and SQL."
+  },
+  {
+    "slug": "strategy",
+    "name": "Strategy",
+    "description": "Market sizing, competition, market entry, pricing, and build vs buy."
+  },
+  {
+    "slug": "execution",
+    "name": "Execution",
+    "description": "Prioritization, roadmaps, PRDs, launches and tough tradeoff calls."
+  },
+  {
+    "slug": "behavioral",
+    "name": "Behavioral",
+    "description": "STAR stories for conflict, failure, leadership and ambiguity."
+  },
+  {
+    "slug": "ai-pm",
+    "name": "AI PM",
+    "description": "LLMs for PMs, evals, guardrails, RAG vs fine-tuning, and AI UX."
+  },
+  {
+    "slug": "technical",
+    "name": "Technical PM & System Design",
+    "description": "How the web, APIs, data and AI systems work, and how to talk tradeoffs in system design interviews."
+  }
+]
