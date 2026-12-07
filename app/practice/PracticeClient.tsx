@@ -9,6 +9,8 @@ import { PRACTICE_TRACKS, ROLE_LEVELS, getTrack, type PracticeTrack, type RoleLe
 import { QUESTION_BANK, RUBRICS, SCORE_SCALE } from "@/lib/rubrics";
 import { averageScore, type Feedback } from "@/lib/feedback";
 import { addAttempt } from "@/lib/progress";
+import ErrorCard from "@/components/ErrorCard";
+import { errorFromResponse, errorFromThrown, timedFetch, type AiError } from "@/lib/aiErrors";
 
 const MAX_CHARS = 3000;
 type Phase = "setup" | "answering" | "grading" | "graded";
@@ -21,16 +23,41 @@ const GRADING_MESSAGES = [
   "The free AI tier can be slow at busy times. Almost there…",
 ];
 
-async function callApi<T>(body: object): Promise<T> {
-  const res = await fetch("/api/practice", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({ error: "We couldn't read the interviewer's response. Please try again." }));
-  if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
-  return data as T;
+// Client-side limits, a little above the server's own (question: 55s budget; grading: 105s budget).
+const QUESTION_TIMEOUT_MS = 70_000;
+const GRADE_TIMEOUT_MS = 125_000;
+
+/** Thrown by callApi; carries a typed error for the ErrorCard. */
+class ApiFailure extends Error {
+  constructor(public info: AiError) {
+    super(info.message);
+  }
 }
+
+/** POST to /api/practice with a timeout. `onStart` receives a stop() for Cancel buttons. */
+async function callApi<T>(body: object, timeoutMs: number, onStart?: (stop: () => void) => void): Promise<T> {
+  const req = timedFetch(
+    "/api/practice",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    timeoutMs
+  );
+  onStart?.(req.stop);
+  let res: Response;
+  try {
+    res = await req.promise;
+  } catch (e) {
+    throw new ApiFailure(errorFromThrown(e, req.reason()));
+  }
+  if (!res.ok) throw new ApiFailure(await errorFromResponse(res));
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiFailure({ type: "service", message: "We couldn't read the interviewer's response. Please try again." });
+  }
+}
+
+const toAiError = (e: unknown): AiError =>
+  e instanceof ApiFailure ? e.info : { type: "service", message: "Something went wrong. Please try again." };
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -59,10 +86,13 @@ export default function PracticeClient() {
   const [isFollowUp, setIsFollowUp] = useState(false);
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Which request failed decides the recovery buttons (Retry + Edit answer, or Retry + Dismiss).
+  const [error, setError] = useState<{ info: AiError; action: "grade" | "question" } | null>(null);
   const [surprising, setSurprising] = useState(false);
   const [gradingMsg, setGradingMsg] = useState(0);
   const topRef = useRef<HTMLDivElement>(null);
+  const answerRef = useRef<HTMLTextAreaElement>(null);
+  const stopRef = useRef<(() => void) | null>(null);
   const trackInfo = getTrack(track);
 
   // Deep links from lessons: /practice?track=analytics&q=...
@@ -84,6 +114,16 @@ export default function PracticeClient() {
   }, [phase]);
 
   const scrollTop = () => topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Focus from an effect, i.e. after React has re-rendered: the textarea is disabled while
+  // grading, so focusing it in the same tick as the phase change would silently do nothing.
+  const [focusRequest, setFocusRequest] = useState(0);
+  const focusAnswer = () => setFocusRequest((n) => n + 1);
+  useEffect(() => {
+    if (focusRequest) answerRef.current?.focus();
+  }, [focusRequest]);
+
+  // Cancel any in-flight request when leaving the page.
+  useEffect(() => () => stopRef.current?.(), []);
 
   function startQuestion(q: string, followUp = false) {
     setQuestion(q);
@@ -102,24 +142,39 @@ export default function PracticeClient() {
   }
 
   async function surpriseMe() {
+    if (surprising) return;
     setError(null);
     setSurprising(true);
     try {
-      const data = await callApi<{ question: string }>({ action: "question", track, level });
+      const data = await callApi<{ question: string }>({ action: "question", track, level }, QUESTION_TIMEOUT_MS, (stop) => {
+        stopRef.current = stop;
+      });
       startQuestion(data.question);
       scrollTop();
+      focusAnswer();
     } catch (e) {
-      setError((e as Error).message);
+      setError({ info: toAiError(e), action: "question" });
+      scrollTop();
     } finally {
+      stopRef.current = null;
       setSurprising(false);
     }
   }
 
   async function submit() {
+    if (phase === "grading") return;
     setError(null);
     setPhase("grading");
+    let graded = false;
     try {
-      const data = await callApi<{ feedback: Feedback }>({ action: "grade", track, level, question, answer, isFollowUp });
+      const data = await callApi<{ feedback: Feedback }>(
+        { action: "grade", track, level, question, answer, isFollowUp },
+        GRADE_TIMEOUT_MS,
+        (stop) => {
+          stopRef.current = stop;
+        }
+      );
+      graded = true;
       setFeedback(data.feedback);
       setPhase("graded");
       addAttempt({
@@ -132,8 +187,14 @@ export default function PracticeClient() {
       });
       scrollTop();
     } catch (e) {
-      setError((e as Error).message);
-      setPhase("answering");
+      setError({ info: toAiError(e), action: "grade" });
+    } finally {
+      // Never leave the page stuck in "grading": the answer stays editable and focused.
+      stopRef.current = null;
+      if (!graded) {
+        setPhase("answering");
+        focusAnswer();
+      }
     }
   }
 
@@ -143,10 +204,32 @@ export default function PracticeClient() {
   return (
     <div ref={topRef} className="mt-8 scroll-mt-[128px] space-y-6 lg:scroll-mt-[104px]">
       {error && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
-          <p className="flex-1">{error}</p>
-          <button type="button" onClick={() => setError(null)} className="font-medium underline">Dismiss</button>
-        </div>
+        <ErrorCard error={error.info}>
+          <button
+            type="button"
+            onClick={() => (error.action === "grade" ? submit() : surpriseMe())}
+            disabled={phase === "grading" || surprising}
+            className="btn btn-primary btn-sm"
+          >
+            Retry
+          </button>
+          {error.action === "grade" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                focusAnswer();
+              }}
+              className="btn btn-secondary btn-sm"
+            >
+              Edit answer
+            </button>
+          ) : (
+            <button type="button" onClick={() => setError(null)} className="btn btn-secondary btn-sm">
+              Dismiss
+            </button>
+          )}
+        </ErrorCard>
       )}
 
       {phase === "setup" && (
@@ -172,11 +255,10 @@ export default function PracticeClient() {
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <button
               type="button"
-              onClick={surpriseMe}
-              disabled={surprising}
-              className="btn btn-primary disabled:cursor-wait"
+              onClick={() => (surprising ? stopRef.current?.() : surpriseMe())}
+              className="btn btn-primary"
             >
-              {surprising ? "Your interviewer is thinking…" : "Surprise me (AI)"}
+              {surprising ? "Your interviewer is thinking… (cancel)" : "Surprise me (AI)"}
             </button>
             <button
               type="button"
@@ -224,6 +306,7 @@ export default function PracticeClient() {
               </label>
               <textarea
                 id="answer"
+                ref={answerRef}
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 disabled={phase === "grading"}
@@ -247,14 +330,22 @@ export default function PracticeClient() {
                 >
                   {phase === "grading" ? GRADING_MESSAGES[gradingMsg] : "Submit for grading"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setPhase("setup")}
-                  disabled={phase === "grading"}
-                  className="btn btn-secondary btn-lg"
-                >
-                  Pick a different question
-                </button>
+                {phase === "grading" ? (
+                  <button type="button" onClick={() => stopRef.current?.()} className="btn btn-secondary btn-lg">
+                    Cancel
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setPhase("setup");
+                    }}
+                    className="btn btn-secondary btn-lg"
+                  >
+                    Pick a different question
+                  </button>
+                )}
               </div>
             </>
           ) : (

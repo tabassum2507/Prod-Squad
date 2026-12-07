@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ThinkingLevel } from "@google/genai";
 import { PRACTICE_TRACKS, ROLE_LEVELS, getTrack, type PracticeTrack, type RoleLevel } from "@/lib/catalog";
 import { RUBRICS, SCORE_SCALE } from "@/lib/rubrics";
 import { feedbackJsonSchema, parseFeedback, type Feedback } from "@/lib/feedback";
-import { FriendlyError, MAX_INPUT_CHARS, MODEL, clientIp, getGemini, hasGeminiKey, isBlocked, toFriendly } from "@/lib/gemini";
+import { FriendlyError, MAX_INPUT_CHARS, clientIp, errorJson, generateWithFallback, hasGeminiKey, isBlocked, toFriendly } from "@/lib/gemini";
 import { checkRateLimit, rateLimitMessage } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -38,17 +37,18 @@ function reviewableLessons(track: PracticeTrack) {
 
 async function surpriseQuestion(track: PracticeTrack, level: RoleLevel): Promise<string> {
   const name = getTrack(track)?.name ?? track;
-  const res = await getGemini().models.generateContent({
-    model: MODEL,
-    contents: `Write one fresh ${name} interview question for ${LEVEL_GUIDANCE[level]}. Variety seed: ${Math.floor(Math.random() * 1e6)}.`,
-    config: {
-      systemInstruction:
-        "You are a senior product manager who runs PM interview loops at top tech companies. Write exactly ONE realistic, specific interview question. Vary the company, product and scenario; avoid overused classics. Output only the question: no preamble, numbering, hints or quotation marks. Keep it under 60 words, the way an interviewer would say it out loud.",
-      temperature: 1,
-      maxOutputTokens: 2000,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+  const { res } = await generateWithFallback(
+    {
+      contents: `Write one fresh ${name} interview question for ${LEVEL_GUIDANCE[level]}. Variety seed: ${Math.floor(Math.random() * 1e6)}.`,
+      config: {
+        systemInstruction:
+          "You are a senior product manager who runs PM interview loops at top tech companies. Write exactly ONE realistic, specific interview question. Vary the company, product and scenario; avoid overused classics. Output only the question: no preamble, numbering, hints or quotation marks. Keep it under 60 words, the way an interviewer would say it out loud.",
+        temperature: 1,
+        maxOutputTokens: 2000,
+      },
     },
-  });
+    { timeoutMs: 25_000, deadline: Date.now() + 55_000 }
+  );
   if (isBlocked(res)) throw new FriendlyError("The interviewer couldn't come up with a question. Try again!");
   const q = (res.text ?? "").trim().replace(/^["'“]|["'”]$/g, "");
   if (q.length < 10) throw new FriendlyError("The interviewer drew a blank. Try again!");
@@ -91,19 +91,23 @@ ${input.isFollowUp ? "This is an answer to a FOLLOW-UP question, so expect a sho
 ${input.answer}
 </answer>`;
 
+  // The whole grade (including a retry for unreadable JSON) must finish inside maxDuration (120s).
+  const deadline = Date.now() + 105_000;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await getGemini().models.generateContent({
-      model: MODEL,
-      contents: user,
-      config: {
-        systemInstruction: system,
-        temperature: 0.3,
-        maxOutputTokens: 8000,
-        responseMimeType: "application/json",
-        responseJsonSchema: feedbackJsonSchema(dims, lessons.map((l) => l.href)),
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    if (attempt > 0 && deadline - Date.now() < 15_000) break; // no time for a useful retry
+    const { res } = await generateWithFallback(
+      {
+        contents: user,
+        config: {
+          systemInstruction: system,
+          temperature: 0.3,
+          maxOutputTokens: 8000,
+          responseMimeType: "application/json",
+          responseJsonSchema: feedbackJsonSchema(dims, lessons.map((l) => l.href)),
+        },
       },
-    });
+      { timeoutMs: 30_000, deadline }
+    );
     if (isBlocked(res)) throw new FriendlyError("The grader couldn't score this answer. Try rephrasing it?");
     try {
       const feedback = parseFeedback(JSON.parse(res.text ?? ""), dims, lessons);
@@ -123,7 +127,7 @@ export async function POST(req: Request) {
   try {
     raw = await req.json();
   } catch {
-    return NextResponse.json({ error: "That request didn't look right. Refresh and try again." }, { status: 400 });
+    return NextResponse.json({ error: "That request didn't look right. Refresh and try again.", type: "input" }, { status: 400 });
   }
   const parsed = Body.safeParse(raw);
   if (!parsed.success) {
@@ -135,9 +139,13 @@ export async function POST(req: Request) {
   }
 
   const limit = checkRateLimit(clientIp(req));
-  if (!limit.ok) return NextResponse.json({ error: rateLimitMessage(limit.resetAt) }, { status: 429 });
+  if (!limit.ok) return NextResponse.json({ error: rateLimitMessage(limit.resetAt), type: "quota" }, { status: 429 });
   if (!hasGeminiKey()) {
-    return NextResponse.json({ error: "The AI interviewer isn't configured yet (missing GEMINI_API_KEY on the server)." }, { status: 500 });
+    console.error("[api/practice] GEMINI_API_KEY is not set on the server");
+    return NextResponse.json(
+      { error: "The AI interviewer isn't configured yet (missing GEMINI_API_KEY on the server).", type: "config" },
+      { status: 500 }
+    );
   }
 
   try {
@@ -147,7 +155,6 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ feedback: await grade(data), remaining: limit.remaining });
   } catch (err) {
-    const { message, status } = toFriendly(err);
-    return NextResponse.json({ error: message }, { status });
+    return errorJson(toFriendly(err, `api/practice ${parsed.data.action}`));
   }
 }

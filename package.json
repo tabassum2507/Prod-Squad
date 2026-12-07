@@ -9,7 +9,8 @@
     "prebuild": "node scripts/build-content.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "check-models": "node scripts/check-models.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

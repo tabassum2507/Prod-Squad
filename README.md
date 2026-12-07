@@ -90,7 +90,12 @@ No vector database and no embeddings; everything is built from the markdown at b
 ## Tech stack
 
 - **Next.js 16** (App Router) + **TypeScript** + **Tailwind CSS v4** (with the typography plugin)
-- **Google Gemini** via the official [`@google/genai`](https://www.npmjs.com/package/@google/genai) SDK. The model ID lives in a single constant, `MODEL` in `lib/gemini.ts`, set to `gemini-3.8-flash` (the current Flash model). Chat and grading use a low thinking level to keep responses fast.
+- **Google Gemini** via the official [`@google/genai`](https://www.npmjs.com/package/@google/genai) SDK. The model ID lives in a single constant, `MODEL` in `lib/gemini.ts`, set to `gemini-3.8-flash` (the current Flash model). Chat and grading use a low thinking level to keep responses fast; `thinkingFor()` picks the right setting for the model's generation (`thinkingLevel` on Gemini 3+, `thinkingBudget` on 2.x).
+  - **Fallbacks and timeouts:** Flash often returns 503 "high demand" or stalls under load, so every call has a per-model time limit and falls back through `FALLBACK_MODELS` (Flash-Lite models). The chat response's `X-Model` header shows which model answered.
+  - **Fallbacks also cover quota:** free-tier quotas are per model, so a 429 on the main model moves on to a Lite model too.
+  - **Diagnosing errors:** failed Gemini calls log the full error (status, message, details, model) to the server console (Vercel → Logs). In development the JSON error response also includes it under `debug`, shown in the UI as "Technical details".
+  - **Error recovery in the UI:** every error carries a `type` (`timeout`, `quota`, `config`, `service`, plus `network`/`input` on the client), shown as "AI took too long", "Free AI quota reached", "Server config issue" or "AI service error". Chat errors offer Retry / Edit question, practice errors Retry / Edit answer; failed exchanges never go into the chat history; requests have client-side timeouts and Stop/Cancel buttons, and a `finally` always re-enables the input. Errors after a chat answer has started streaming arrive as a marker at the end of the stream (`lib/aiErrors.ts`).
+  - **`npm run check-models`** lists the models your `GEMINI_API_KEY` can call with `generateContent`, and confirms that `MODEL` and each fallback are among them.
 - **MiniSearch** for both search and chat retrieval
 - **gray-matter** + **marked** for content, **Zod** for validation
 - Fraunces (headings) + Inter (body) via `next/font`

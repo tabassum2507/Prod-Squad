@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ThinkingLevel, type Content, type GenerateContentResponse } from "@google/genai";
-import { MAX_INPUT_CHARS, MODEL, clientIp, getGemini, hasGeminiKey, isBlocked, toFriendly } from "@/lib/gemini";
+import { type Content, type GenerateContentResponse } from "@google/genai";
+import { GeminiTimeoutError, MAX_INPUT_CHARS, clientIp, errorJson, hasGeminiKey, isBlocked, streamWithFallback, toFriendly } from "@/lib/gemini";
+import { STREAM_ERROR_MARKER } from "@/lib/aiErrors";
 import { checkRateLimit, rateLimitMessage } from "@/lib/rateLimit";
 import { retrieve, type Chunk } from "@/lib/retrieval";
 
@@ -9,6 +10,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const HISTORY = 6; // messages of conversation sent to the model
+const STALL_MS = 25_000; // give up if a started answer goes quiet this long
 
 const Body = z.object({
   messages: z
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
   try {
     body = Body.parse(await req.json());
   } catch {
-    return NextResponse.json({ error: "That request didn't look right. Refresh and try again." }, { status: 400 });
+    return NextResponse.json({ error: "That request didn't look right. Refresh and try again.", type: "input" }, { status: 400 });
   }
 
   const history = body.messages.slice(-HISTORY);
@@ -50,16 +52,20 @@ export async function POST(req: Request) {
   while (history.length && history[0].role !== "user") history.shift();
   const latest = history[history.length - 1];
   if (!latest || latest.role !== "user" || !latest.content.trim()) {
-    return NextResponse.json({ error: "Ask a question to get started!" }, { status: 400 });
+    return NextResponse.json({ error: "Ask a question to get started!", type: "input" }, { status: 400 });
   }
   if (latest.content.length > MAX_INPUT_CHARS) {
-    return NextResponse.json({ error: `Questions are capped at ${MAX_INPUT_CHARS.toLocaleString()} characters. Try trimming it down.` }, { status: 400 });
+    return NextResponse.json(
+      { error: `Questions are capped at ${MAX_INPUT_CHARS.toLocaleString()} characters. Try trimming it down.`, type: "input" },
+      { status: 400 }
+    );
   }
 
   const limit = checkRateLimit(clientIp(req));
-  if (!limit.ok) return NextResponse.json({ error: rateLimitMessage(limit.resetAt) }, { status: 429 });
+  if (!limit.ok) return NextResponse.json({ error: rateLimitMessage(limit.resetAt), type: "quota" }, { status: 429 });
   if (!hasGeminiKey()) {
-    return NextResponse.json({ error: "Ask the Squad isn't configured yet (missing GEMINI_API_KEY on the server)." }, { status: 500 });
+    console.error("[api/ask] GEMINI_API_KEY is not set on the server");
+    return NextResponse.json({ error: "Ask the Squad isn't configured yet (missing GEMINI_API_KEY on the server).", type: "config" }, { status: 500 });
   }
 
   // Retrieval query: the latest question, plus the previous one for short follow-ups ("give me an example").
@@ -92,16 +98,16 @@ export async function POST(req: Request) {
   });
 
   let stream: AsyncGenerator<GenerateContentResponse>;
+  let model: string;
   try {
-    stream = await getGemini().models.generateContentStream({
-      model: MODEL,
-      contents,
-      // Low thinking keeps time-to-first-word short; the playbook excerpts do the heavy lifting.
-      config: { systemInstruction: SYSTEM, temperature: 0.5, maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
-    });
+    // 20s for the first words per model (thinking is LOW for 3.x via thinkingFor), and
+    // everything must start well inside the 60s function limit.
+    ({ stream, model } = await streamWithFallback(
+      { contents, config: { systemInstruction: SYSTEM, temperature: 0.5, maxOutputTokens: 4096 } },
+      { timeoutMs: 20_000, deadline: Date.now() + 45_000 }
+    ));
   } catch (err) {
-    const { message, status } = toFriendly(err);
-    return NextResponse.json({ error: message }, { status });
+    return errorJson(toFriendly(err, "api/ask"));
   }
 
   const encoder = new TextEncoder();
@@ -109,7 +115,16 @@ export async function POST(req: Request) {
     async start(controller) {
       let wrote = false;
       try {
-        for await (const chunk of stream) {
+        // A stream can stall mid-answer; give up after STALL_MS of silence instead of
+        // hanging until the platform kills the function.
+        for (;;) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const stalled = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new GeminiTimeoutError(model, STALL_MS)), STALL_MS);
+          });
+          const next = await Promise.race([stream.next(), stalled]).finally(() => clearTimeout(timer));
+          if (next.done) break;
+          const chunk = next.value;
           const text = chunk.text;
           if (text) {
             controller.enqueue(encoder.encode(text));
@@ -120,10 +135,16 @@ export async function POST(req: Request) {
             break;
           }
         }
-        if (!wrote) controller.enqueue(encoder.encode("Hmm, I drew a blank on that one. Try rephrasing your question?"));
+        if (!wrote) {
+          const payload = { type: "service", message: "The AI returned an empty answer. Try again, or rephrase the question." };
+          controller.enqueue(encoder.encode(STREAM_ERROR_MARKER + JSON.stringify(payload)));
+        }
       } catch (err) {
-        const { message } = toFriendly(err);
-        controller.enqueue(encoder.encode(`\n\n_${wrote ? "The answer was cut off. " : ""}${message}_`));
+        // Report the failure with a marker the client recognises, so it can show an error card
+        // (and keep this exchange out of the chat history) instead of rendering it as an answer.
+        const { message, type, debug } = toFriendly(err, "api/ask stream");
+        const payload = { type, message: wrote ? `The answer was cut off. ${message}` : message, ...(debug ? { debug } : {}) };
+        controller.enqueue(encoder.encode(STREAM_ERROR_MARKER + JSON.stringify(payload)));
       } finally {
         controller.close();
       }
@@ -136,6 +157,7 @@ export async function POST(req: Request) {
       "Cache-Control": "no-store",
       "X-Sources": encodeURIComponent(JSON.stringify(sources)),
       "X-RateLimit-Remaining": String(limit.remaining),
+      "X-Model": model,
     },
   });
 }
